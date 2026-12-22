@@ -146,7 +146,7 @@ def claude_header(path):
     return fields
 
 
-def claude_metadata(titles, roots=None, session_ids=()):
+def claude_metadata(titles, roots=None, session_ids=(), *, all_chats=False):
     if roots is None:
         local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
         roots = list((local / "Claude-Data").glob("claude_*"))
@@ -159,16 +159,44 @@ def claude_metadata(titles, roots=None, session_ids=()):
                 continue
             seen.add(path)
             if len(seen) > 3000:
+                if all_chats:
+                    raise ValueError('Indice Claude troppo ampio per una lettura completa')
                 return result
             try:
                 row = claude_header(path)
                 sid=path.stem.removeprefix('local_')
-                if (row.get("title") not in titles and sid not in session_ids) or row.get("isArchived"):
+                title = row.get("title")
+                if not isinstance(title, str) or not title.strip() or row.get("isArchived"):
                     continue
-                result.append({"title": row["title"], "session_id": path.stem.removeprefix('local_'), "project": project_name(row.get("originCwd") or row.get("cwd")), "last_activity_at": epoch(row.get("lastActivityAt") or row.get("createdAt"))})
+                if all_chats and not path.stem.startswith('local_'):
+                    continue
+                if not all_chats and title not in titles and sid not in session_ids:
+                    continue
+                result.append({"title": title, "session_id": sid, "project": project_name(row.get("originCwd") or row.get("cwd")), "last_activity_at": epoch(row.get("lastActivityAt") or row.get("createdAt"))})
             except (OSError, ValueError):
                 continue
     return result
+
+
+def claude_index_inventory():
+    """List local Code sessions while the desktop sidebar is unavailable."""
+    from collections import Counter
+    from uuid import UUID
+
+    metadata = claude_metadata(set(), all_chats=True)
+    counts = Counter(item['session_id'] for item in metadata)
+    rows = []
+    for item in metadata:
+        identifier = item['session_id']
+        try:
+            valid = str(UUID(identifier)) == identifier
+        except ValueError:
+            continue
+        if valid and counts[identifier] == 1:
+            rows.append({**item, 'app': 'claude', 'group': item['project'],
+                         'selector': item['title'], 'status': 'Stato non rilevato',
+                         'ambiguous': False})
+    return sorted(rows, key=lambda row: row['last_activity_at'] or 0, reverse=True)
 
 
 def enrich(rows, app):

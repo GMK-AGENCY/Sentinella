@@ -143,6 +143,7 @@ class ClaudeTransport:
         self.root=Path(root);self.job=job;self.config=config
         desktop=receiver_processes('claude',config)
         from claude_delivery import locate
+        from native_claude_state import claude_chat_state,resume_ids
         identity=locate(job)
         runtime=str(uuid.UUID(identity['session']))
         owners=[]
@@ -154,13 +155,20 @@ class ClaudeTransport:
         for proc in children.values():
             try:
                 args=proc.cmdline()
-                bound=('--resume='+runtime in args or any(arg=='--resume' and args[i+1]==runtime for i,arg in enumerate(args[:-1])))
-                if bound:owners.append(proc)
+                resumes=resume_ids(args)
+                if resumes==[runtime]:
+                    owners.append((proc,False))
+                elif not resumes:
+                    # Recent desktop sessions can start without --resume. Only
+                    # accept the qualified per-process state with both IDs and
+                    # matching process creation time; ambiguity still blocks.
+                    state=claude_chat_state(proc,runtime_id=runtime,logical_id=job['session_id'])
+                    if state.state in {'idle','active'}:owners.append((proc,True))
             except psutil.Error: continue
-        if len(owners)!=1: raise ProtocolError('Sessione Claude non aperta nel desktop: nessun invio')
-        self.executable=owners[0].exe()
-        self.owner=owners[0]
-        args=owners[0].cmdline()
+        if len(owners)!=1: raise ProtocolError('Impossibile identificare un’unica sessione Claude aperta: nessun invio')
+        self.owner,self.identity_by_session=owners[0]
+        self.executable=self.owner.exe()
+        args=self.owner.cmdline()
         modes=[args[i+1] for i,arg in enumerate(args[:-1]) if arg=='--permission-mode']
         modes += [arg.split('=',1)[1] for arg in args if arg.startswith('--permission-mode=')]
         # These modes share the native prompting class. Do not assume that a
@@ -174,9 +182,11 @@ class ClaudeTransport:
         self.check_idle()
 
     def check_idle(self):
-        if not self.job.get('send_when_active'):
+        if not self.job.get('send_when_active') or getattr(self,'identity_by_session',False):
             from native_claude_state import claude_chat_state
-            require_idle(claude_chat_state(self.owner,runtime_id=self.binding['runtime_id'],logical_id=self.binding['logical_id']))
+            state=claude_chat_state(self.owner,runtime_id=self.binding['runtime_id'],logical_id=self.binding['logical_id'])
+            if not self.job.get('send_when_active') or state.state not in {'idle','active'}:
+                require_idle(state)
 
     def prepare(self, attempt):
         from bounded_process import run_bounded

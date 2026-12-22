@@ -168,10 +168,25 @@ def inventory(config, app):
             error = f'Interfaccia Codex non disponibile: {exc}. Elenco letto dall’indice locale; invii da verificare.'
         rows, warning = codex_inventory(native, error)
         return {'app':app,'current_title':current,'chats':rows,'metadata_warning':warning,'catalog_source':'local_index'}
-    controls, current = snapshot(config, app)
-    from chat_catalog import enrich
-    rows, warning = enrich([r for r, _ in entries(controls, app)], app)
-    return {"app": app, "current_title": current, "chats": rows, "metadata_warning": warning}
+    from chat_catalog import claude_index_inventory, enrich
+    current = ''
+    try:
+        controls, current = snapshot(config, app)
+        native = [row for row, _ in entries(controls, app)]
+    except Exception as exc:
+        native = []
+        unavailable = str(exc)
+    else:
+        unavailable = 'Barra laterale Code non rilevata'
+    if native:
+        rows, warning = enrich(native, app)
+        return {'app': app, 'current_title': current, 'chats': rows, 'metadata_warning': warning}
+    rows = claude_index_inventory()
+    if not rows:
+        raise RuntimeError(f'{unavailable}. Nessuna sessione verificabile nell’indice locale Claude.')
+    warning = f'{unavailable}. Sessioni lette dall’indice locale; per l’invio serve la sessione Code aperta.'
+    return {'app': app, 'current_title': current, 'chats': rows,
+            'metadata_warning': warning, 'catalog_source': 'local_index'}
 
 
 def document_sessions(controls):

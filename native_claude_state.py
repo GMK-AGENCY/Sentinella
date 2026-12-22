@@ -12,6 +12,21 @@ import psutil
 from native_chat_state import ChatState
 
 
+_RESUME_VERSIONS = {'2.1.308', '2.1.317', '2.1.354'}
+_PUBLISHED_ID_VERSIONS = {'2.1.317', '2.1.354'}
+
+
+def resume_ids(args):
+    """Return every explicit resume value, including incomplete arguments."""
+    values=[]
+    for index,arg in enumerate(args):
+        if arg=='--resume':
+            values.append(args[index+1] if index+1<len(args) and not args[index+1].startswith('--') else None)
+        elif arg.startswith('--resume='):
+            values.append(arg.split('=',1)[1])
+    return values
+
+
 def claude_chat_state(owner, *, runtime_id, logical_id, session_dir=None, now=None):
     now=time.time() if now is None else now
     unavailable=lambda reason:ChatState('unknown',reason)
@@ -19,8 +34,8 @@ def claude_chat_state(owner, *, runtime_id, logical_id, session_dir=None, now=No
         created=owner.create_time()
         if not owner.is_running():return unavailable('Il processo destinatario non è più attivo')
         args=owner.cmdline()
-        bound=('--resume='+runtime_id in args or any(arg=='--resume' and args[i+1]==runtime_id for i,arg in enumerate(args[:-1])))
-        if not bound:return unavailable('Il processo non corrisponde all’ID destinatario')
+        resumes=resume_ids(args)
+        if resumes and resumes!=[runtime_id]:return unavailable('Il processo non corrisponde all’ID destinatario')
         path=Path(session_dir or Path.home()/'.claude/sessions')/(str(owner.pid)+'.json')
         before=path.stat()
         if not 0<before.st_size<=32768:return unavailable('Formato dello stato Claude non qualificato')
@@ -28,7 +43,8 @@ def claude_chat_state(owner, *, runtime_id, logical_id, session_dir=None, now=No
         after=path.stat()
         if (before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_ino,after.st_size,after.st_mtime_ns):
             return ChatState('unknown','Lo stato Claude è cambiato durante la lettura',code='updating')
-        if (data.get('version')!='2.1.308' or data.get('pid')!=owner.pid
+        version=data.get('version')
+        if (version not in _RESUME_VERSIONS or (not resumes and version not in _PUBLISHED_ID_VERSIONS) or data.get('pid')!=owner.pid
                 or data.get('sessionId')!=runtime_id or data.get('hostSessionId')!='local_'+logical_id
                 or data.get('entrypoint')!='claude-desktop' or data.get('kind')!='interactive'):
             return unavailable('Identità o versione dello stato Claude non qualificata')
