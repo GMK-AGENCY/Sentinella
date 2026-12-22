@@ -44,6 +44,11 @@ class CodexChatStateTests(unittest.TestCase):
             self.assertEqual(Activity.IDLE, observed.state)
             self.assertEqual(self.turn, observed.turn_id)
 
+    def test_december_desktop_build_uses_same_read_only_turn_schema(self):
+        version = 'Codex Desktop/0.179.0-alpha.5.1 (Windows)'
+        self.assertEqual(Activity.IDLE, self.read(server_version=version).state)
+        self.assertEqual(Activity.UNKNOWN, self.read(server_version='0.179.0-alpha.5.10').state)
+
     def test_unfinished_raw_turn_is_conservative_veto_even_after_owner_crash(self):
         self.change('UPDATE thread_turns SET status=?,completed_at=NULL,rollout_end_ordinal=NULL,rollout_end_byte_offset=NULL', ('inProgress',))
         self.assertEqual(Activity.ACTIVE, self.read().state)

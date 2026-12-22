@@ -73,6 +73,36 @@ class CatalogTests(unittest.TestCase):
             path.write_text(json.dumps(meta), encoding="utf-8")
             self.assertEqual(claude_metadata({"Test"}, [root]), [])
 
+    def test_claude_inventory_uses_unique_local_ids_when_sidebar_is_unavailable(self):
+        from chat_desktop import inventory
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            index = root / 'Claude-Data' / 'claude_store' / 'claude-code-sessions' / 'account'
+            for workspace in ('current', 'other'):
+                (index / workspace).mkdir(parents=True)
+            valid = '11111111-1111-4111-8111-111111111111'
+            duplicate = '22222222-2222-4222-8222-222222222222'
+            archived = '33333333-3333-4333-8333-333333333333'
+            cloud = '44444444-4444-4444-8444-444444444444'
+            for workspace, name, is_archived in (
+                ('current', f'local_{valid}.json', False),
+                ('current', f'local_{duplicate}.json', False),
+                ('other', f'local_{duplicate}.json', False),
+                ('current', f'local_{archived}.json', True),
+                ('current', f'{cloud}.json', False),
+            ):
+                (index / workspace / name).write_text(json.dumps({
+                    'title': 'Sessione', 'cwd': 'D:/Work/Demo', 'isArchived': is_archived,
+                }), encoding='utf-8')
+            with patch.dict('os.environ', {'LOCALAPPDATA': folder, 'APPDATA': folder}), \
+                    patch('chat_desktop.snapshot', side_effect=RuntimeError('Finestra assente')):
+                result = inventory({}, 'claude')
+            self.assertEqual(result['catalog_source'], 'local_index')
+            self.assertIn('Finestra assente', result['metadata_warning'])
+            self.assertEqual([row['session_id'] for row in result['chats']], [valid])
+            self.assertEqual(result['chats'][0]['project'], 'Demo')
+
     def test_codex_metadata_matches_custom_title_and_reads_only_open_chats(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "state_5.sqlite"

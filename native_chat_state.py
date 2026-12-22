@@ -30,7 +30,7 @@ class ChatState:
     code: str = 'unavailable'
 
 
-_BUILD = re.compile(r'(?<![\w.-])0\.166\.0-alpha\.5\.1(?![\w.-])')
+_BUILD = re.compile(r'(?<![\w.-])0\.(?:166|179)\.0-alpha\.5\.1(?![\w.-])')
 _STATUSES = {'inProgress', 'completed', 'interrupted', 'failed'}
 _TURN_COLUMNS = {'thread_id', 'turn_id', 'rollout_ordinal', 'status',
                  'started_at', 'completed_at', 'rollout_byte_offset',

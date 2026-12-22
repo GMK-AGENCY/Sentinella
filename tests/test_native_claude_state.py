@@ -44,6 +44,20 @@ class ClaudeOwnerStateTests(unittest.TestCase):
         self.assertEqual('unknown',self.read().state)
         self.owner.is_running.return_value=True;self.owner.cmdline.return_value=['claude','--resume='+str(uuid.uuid4())]
         self.assertEqual('unknown',self.read().state)
+
+    def test_new_desktop_session_requires_both_published_ids_without_resume(self):
+        self.owner.cmdline.return_value = ['claude']
+        self.assertEqual('unknown', self.read().state)
+        self.metadata['version'] = '2.1.354'
+        self.write()
+        self.assertEqual('idle', self.read().state)
+        self.owner.cmdline.return_value = ['claude', '--resume', '--permission-mode', 'default']
+        self.assertEqual('unknown', self.read().state)
+        self.owner.cmdline.return_value = ['claude']
+        self.metadata['hostSessionId'] = 'local_' + str(uuid.uuid4())
+        self.write()
+        self.assertEqual('unknown', self.read().state)
+
     def test_missing_truncated_or_oversized_metadata_never_means_idle(self):
         for body in ('{','x'*40000):
             self.path.write_text(body)

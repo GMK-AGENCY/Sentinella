@@ -1,5 +1,11 @@
 # Modifiche
 
+## 0.2.24
+
+- Verifica dello stato dei turni aggiornata per Codex Desktop con CLI `0.179.0-alpha.5.1` e Claude Code `2.1.354`.
+- Claude riconosce le nuove sessioni anche quando il processo parte senza `--resume`, verificando entrambi gli ID pubblicati e l'identità del processo.
+- Le sessioni locali di Claude Code restano elencate tramite l'indice locale quando la barra laterale è assente o non espone le chat. La consegna richiede una sessione Code aperta e verificata.
+
 ## 0.2.22
 
 - Invii periodici gestiti dal programma tramite i collegamenti nativi locali di Codex e Claude, identificando la sessione per ID. Nessuna selezione di finestre, digitazione nel compositore o dipendenza da chat e sveglie di controllo.
